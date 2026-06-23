@@ -1,0 +1,18 @@
+{
+  "name": "Álbum Panini Mundial 2026",
+  "short_name": "Panini 2026",
+  "description": "Tracker de figuritas del Mundial 2026",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f2a45",
+  "theme_color": "#1a3a5c",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
