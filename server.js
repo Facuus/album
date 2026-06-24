@@ -93,8 +93,20 @@ app.delete('/api/history/:profileId', (req, res) => {
 
 // ── WebSocket rooms ───────────────────────────────────────────────────────────
 
-// rooms: Map<code, { profileId, clients: Set<ws> }>
+// rooms: Map<code, { profileId, clients: Set<ws>, deleteTimer? }>
 const rooms = new Map();
+
+// Heartbeat — Railway's proxy closes idle WS connections after ~60s.
+// We ping every 25s so the connection stays alive.
+const PING_INTERVAL = 25000;
+const pingTimer = setInterval(() => {
+  wss.clients.forEach(ws => {
+    if (!ws.isAlive) { ws.terminate(); return; }
+    ws.isAlive = false;
+    ws.ping();
+  });
+}, PING_INTERVAL);
+wss.on('close', () => clearInterval(pingTimer));
 
 function genCode() {
   return Math.random().toString(36).slice(2, 8).toUpperCase();
@@ -112,6 +124,9 @@ function saveProfileState(profileId, state) {
 }
 
 wss.on('connection', (ws) => {
+  ws.isAlive = true;
+  ws.on('pong', () => { ws.isAlive = true; });
+
   let currentRoom = null;
 
   ws.on('message', (raw) => {
@@ -132,6 +147,8 @@ wss.on('connection', (ws) => {
         ws.send(JSON.stringify({ type: 'error', message: 'Sala no encontrada' }));
         return;
       }
+      // Cancel pending deletion if the creator is reconnecting
+      if (room.deleteTimer) { clearTimeout(room.deleteTimer); delete room.deleteTimer; }
       if (room.clients.size >= 2) {
         ws.send(JSON.stringify({ type: 'error', message: 'La sala ya tiene 2 personas' }));
         return;
@@ -162,26 +179,32 @@ wss.on('connection', (ws) => {
     }
 
     else if (msg.type === 'leave') {
-      leaveRoom();
+      leaveRoom(true);
     }
   });
 
-  ws.on('close', leaveRoom);
+  ws.on('close', () => leaveRoom(false));
 
-  function leaveRoom() {
+  function leaveRoom(intentional) {
     if (!currentRoom) return;
-    const room = rooms.get(currentRoom);
-    if (room) {
-      room.clients.delete(ws);
-      if (room.clients.size === 0) {
-        rooms.delete(currentRoom);
-      } else {
-        room.clients.forEach(c => {
-          if (c.readyState === 1) c.send(JSON.stringify({ type: 'partner_left' }));
-        });
-      }
-    }
+    const code = currentRoom;
+    const room = rooms.get(code);
     currentRoom = null;
+    if (!room) return;
+    room.clients.delete(ws);
+    if (room.clients.size === 0) {
+      if (intentional) {
+        // Explicit leave: delete room immediately
+        rooms.delete(code);
+      } else {
+        // Connection dropped: keep room alive 90s so the client can reconnect
+        room.deleteTimer = setTimeout(() => rooms.delete(code), 90000);
+      }
+    } else {
+      room.clients.forEach(c => {
+        if (c.readyState === 1) c.send(JSON.stringify({ type: 'partner_left' }));
+      });
+    }
   }
 });
 
