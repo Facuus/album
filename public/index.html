@@ -932,7 +932,9 @@ function handleRoomMsg(msg){
       setRoomConnected(false);showToast('La otra persona salió de la sala');break;
     case'sticker':
       if(msg.value===0)delete state[msg.key];else state[msg.key]=msg.value;
-      updateSticker(msg.key);updateGlobalStats();break;
+      updateSticker(msg.key);updateGlobalStats();
+      showToast(msg.value===0?('✕ '+msg.key):msg.value===1?('✓ '+msg.key):('★ '+msg.key+' ×'+(msg.value-1)));
+      break;
     case'error':
       isReconnecting=false;
       showToast('Error: '+msg.message);
