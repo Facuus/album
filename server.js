@@ -198,5 +198,14 @@ wss.on('connection', (ws) => {
   }
 });
 
+// Global error handler — prevents uncaught exceptions from crashing the server
+app.use((err, req, res, next) => {
+  console.error('Express error:', err.message, err.stack);
+  res.status(500).json({ error: err.message });
+});
+
+process.on('uncaughtException', err => console.error('uncaughtException:', err));
+process.on('unhandledRejection', reason => console.error('unhandledRejection:', reason));
+
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => console.log(`Figuritas Mundial server on port ${PORT}`));
