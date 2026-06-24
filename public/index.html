@@ -874,13 +874,23 @@ function decodeState(str){
 // ══ ROOM (WebSocket) ══
 let currentRoomCode=null,intentionalLeave=false,isReconnecting=false,reconnectAttempts=0,reconnectTimer=null;
 const MAX_RECONNECT=6;
+let keepaliveTimer=null;
+
+function startKeepalive(){
+  stopKeepalive();
+  keepaliveTimer=setInterval(()=>{
+    if(roomWs&&roomWs.readyState===1)roomWs.send(JSON.stringify({type:'ping'}));
+  },15000);
+}
+function stopKeepalive(){clearInterval(keepaliveTimer);keepaliveTimer=null;}
 
 function openRoomWs(onOpen){
   const proto=location.protocol==='https:'?'wss:':'ws:';
   roomWs=new WebSocket(proto+'//'+location.host);
-  roomWs.onopen=onOpen;
+  roomWs.onopen=()=>{startKeepalive();onOpen();};
   roomWs.onmessage=e=>{try{handleRoomMsg(JSON.parse(e.data));}catch{}};
   roomWs.onclose=()=>{
+    stopKeepalive();
     if(intentionalLeave||!inRoom)return;
     scheduleReconnect();
   };
@@ -932,7 +942,7 @@ function handleRoomMsg(msg){
 }
 
 function exitRoom(){
-  clearTimeout(reconnectTimer);
+  clearTimeout(reconnectTimer);stopKeepalive();
   inRoom=false;isReconnecting=false;intentionalLeave=false;
   if(!isRoomCreator&&savedOwnState!==null){
     state=savedOwnState;savedOwnState=null;render();updateGlobalStats();

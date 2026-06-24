@@ -96,17 +96,6 @@ app.delete('/api/history/:profileId', (req, res) => {
 // rooms: Map<code, { profileId, clients: Set<ws>, deleteTimer? }>
 const rooms = new Map();
 
-// Heartbeat — Railway's proxy closes idle WS connections after ~60s.
-// We ping every 25s so the connection stays alive.
-const PING_INTERVAL = 25000;
-const pingTimer = setInterval(() => {
-  wss.clients.forEach(ws => {
-    if (!ws.isAlive) { ws.terminate(); return; }
-    ws.isAlive = false;
-    ws.ping();
-  });
-}, PING_INTERVAL);
-wss.on('close', () => clearInterval(pingTimer));
 
 function genCode() {
   return Math.random().toString(36).slice(2, 8).toUpperCase();
@@ -124,9 +113,6 @@ function saveProfileState(profileId, state) {
 }
 
 wss.on('connection', (ws) => {
-  ws.isAlive = true;
-  ws.on('pong', () => { ws.isAlive = true; });
-
   let currentRoom = null;
 
   ws.on('message', (raw) => {
@@ -176,6 +162,10 @@ wss.on('connection', (ws) => {
           c.send(JSON.stringify({ type: 'sticker', key: msg.key, value: msg.value }));
         }
       });
+    }
+
+    else if (msg.type === 'ping') {
+      ws.send(JSON.stringify({ type: 'pong' }));
     }
 
     else if (msg.type === 'leave') {
